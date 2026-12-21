@@ -1,531 +1,165 @@
-import { useCallback, useEffect, useState } from 'react';
-import type {
-  AddOnCatalogItem,
-  BasketEntry,
-  CampusGate,
-  CompareResponse,
-  ComparisonOption,
-  DietaryFilter,
-  FlavorId,
-  FlavorOption,
-  MenuItem,
-  ParsedCravingFilter,
-  PriceLockPayload,
-  SavedOrderRecord,
-  SortTab,
-  UsualOrderTemplate,
-} from '../shared/types';
-import { BasketView } from './components/BasketView';
-import { BusinessCaseView } from './components/BusinessCaseView';
-import { CampusToolbar } from './components/CampusToolbar';
-import { CompareView } from './components/CompareView';
-import { ConciergeView } from './components/ConciergeView';
-import { DiscoverView } from './components/DiscoverView';
-import { Header, type AppTab } from './components/Header';
-import { PriceLockModal } from './components/PriceLockModal';
-import {
-  loadBasket,
-  loadBudget,
-  loadGateId,
-  loadOrders,
-  loadSaverMode,
-  loadSaverPass,
-  saveBasket,
-  saveBudget,
-  saveGateId,
-  saveOrders,
-  saveSaverMode,
-  saveSaverPass,
-  type BudgetState,
-} from './utils/storage';
+// App shell: Swiggy-style top bar (address + search), bottom navigation on phones, side navigation on desktop.
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { BarChart3, ChevronDown, Home as HomeIcon, MapPin, MessageCircle, Repeat2, ShoppingBag, Store, User, Users } from 'lucide-react';
+import { SessionProvider, useSession } from './lib/session';
+import { go, useRoute } from './lib/router';
+import { CartProvider } from './lib/cart';
+import { CartBar, CartDialogs, CartIconButton } from './ui/cart';
+import { FavouritesProvider } from './ui/favourites';
+import { ErrorNote, Sheet, Skeleton, Spinner } from './ui/kit';
+import SignIn from './screens/SignIn';
+import Home from './screens/Home';
+// Everything past Home loads on demand, so the first screen paints quickly on phones.
+const Search = lazy(() => import('./screens/Search'));
+const Compare = lazy(() => import('./screens/Compare'));
+const Cart = lazy(() => import('./screens/Cart'));
+const Similar = lazy(() => import('./screens/Similar'));
+const BudgetMeal = lazy(() => import('./screens/BudgetMeal'));
+const Saved = lazy(() => import('./screens/Saved'));
+const Usual = lazy(() => import('./screens/Usual'));
+const Reorder = lazy(() => import('./screens/Reorder'));
+const Group = lazy(() => import('./screens/Group'));
+const Me = lazy(() => import('./screens/Me'));
+const Assistant = lazy(() => import('./screens/Assistant'));
+const Insights = lazy(() => import('./screens/Insights'));
+const Partner = lazy(() => import('./screens/Partner'));
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('discover');
+function ScreenFallback() {
+  return <div className="space-y-3" role="status" aria-label="Loading"><Skeleton className="h-8 w-56" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>;
+}
 
-  // Bootstrap catalog metadata from server
-  const [gates, setGates] = useState<CampusGate[]>([]);
-  const [flavors, setFlavors] = useState<FlavorOption[]>([]);
-  const [addOns, setAddOns] = useState<AddOnCatalogItem[]>([]);
-  const [usualOrders, setUsualOrders] = useState<UsualOrderTemplate[]>([]);
+const NAV = [
+  { path: '/', label: 'Home', icon: HomeIcon },
+  { path: '/usual', label: 'My meal', icon: ShoppingBag },
+  { path: '/reorder', label: 'Reorder', icon: Repeat2 },
+  { path: '/group', label: 'Group', icon: Users },
+  { path: '/me', label: 'Account', icon: User },
+];
+const DESKTOP_EXTRA = [
+  { path: '/assistant', label: 'Ask AI', icon: MessageCircle },
+  { path: '/insights', label: 'Insights', icon: BarChart3 },
+  { path: '/partner', label: 'Partners', icon: Store },
+];
 
-  // Persisted campus preferences
-  const [selectedGateId, setSelectedGateId] = useState<string>(() => loadGateId());
-  const [saverPassActive, setSaverPassActive] = useState<boolean>(() => loadSaverPass());
-  const [saverMode, setSaverMode] = useState<number>(() => loadSaverMode());
-  const [basket, setBasket] = useState<BasketEntry[]>(() => loadBasket());
-  const [budget, setBudget] = useState<BudgetState>(() => loadBudget());
-  const [recentOrders, setRecentOrders] = useState<SavedOrderRecord[]>(() => loadOrders());
-
-  // Search / compare filters
-  const [query, setQuery] = useState<string>('burger meal');
-  const [selectedFlavor, setSelectedFlavor] = useState<FlavorId>('all');
-  const [dietary, setDietary] = useState<DietaryFilter>('all');
-  const [maxBudget, setMaxBudget] = useState<number | null>(null);
-  const [activeSort, setActiveSort] = useState<SortTab>('lowest');
-  const [isBasketMode, setIsBasketMode] = useState<boolean>(false);
-
-  // Comparison results
-  const [compareData, setCompareData] = useState<CompareResponse | null>(null);
-  const [basketCompareData, setBasketCompareData] = useState<CompareResponse | null>(null);
-  const [selectedOutletId, setSelectedOutletId] = useState<string | null>(null);
-  const [loadingCompare, setLoadingCompare] = useState<boolean>(false);
-  const [compareError, setCompareError] = useState<string | null>(null);
-
-  // Checkout price lock state
-  const [isLocking, setIsLocking] = useState<boolean>(false);
-  const [priceLockPayload, setPriceLockPayload] = useState<PriceLockPayload | null>(null);
-
-  // AI concierge prefill prompt
-  const [conciergePrefill, setConciergePrefill] = useState<string | undefined>(undefined);
-
-  // Subtle toast notification
-  const [toast, setToast] = useState<string | null>(null);
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2800);
-  }, []);
-
-  // Load initial catalog
-  useEffect(() => {
-    fetch('/api/catalog')
-      .then((res) => res.json())
-      .then((data) => {
-        setGates(data.gates ?? []);
-        setFlavors(data.flavors ?? []);
-        setAddOns(data.addOns ?? []);
-        setUsualOrders(data.usualOrders ?? []);
-      })
-      .catch(() => {
-        setCompareError('Could not load campus catalog from server.');
-      });
-  }, []);
-
-  // Persist user preferences
-  useEffect(() => saveGateId(selectedGateId), [selectedGateId]);
-  useEffect(() => saveSaverPass(saverPassActive), [saverPassActive]);
-  useEffect(() => saveSaverMode(saverMode), [saverMode]);
-  useEffect(() => saveBasket(basket), [basket]);
-  useEffect(() => saveBudget(budget), [budget]);
-  useEffect(() => saveOrders(recentOrders), [recentOrders]);
-
-  // Execute MCP Comparison pipeline
-  const runCompare = useCallback(
-    async (opts?: {
-      query?: string;
-      flavor?: FlavorId;
-      dietary?: DietaryFilter;
-      maxBudget?: number | null;
-      basket?: BasketEntry[];
-      useBasket?: boolean;
-      preferredOutletId?: string | null;
-    }) => {
-      setLoadingCompare(true);
-      setCompareError(null);
-
-      const useBasket = opts?.useBasket ?? isBasketMode;
-      const body = {
-        query: useBasket ? '' : opts?.query ?? query,
-        flavor: useBasket ? 'all' : opts?.flavor ?? selectedFlavor,
-        dietary: opts?.dietary ?? dietary,
-        maxBudget: opts?.maxBudget !== undefined ? opts.maxBudget : maxBudget,
-        basket: useBasket ? opts?.basket ?? basket : [],
-        gateId: selectedGateId,
-        saverPassActive,
-        saverMode,
-      };
-
-      try {
-        const res = await fetch('/api/compare', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to compare prices.');
-        }
-        const typed = data as CompareResponse;
-        setCompareData(typed);
-
-        const targetOutlet = opts?.preferredOutletId;
-        if (targetOutlet && typed.results.some((r) => r.outletId === targetOutlet)) {
-          setSelectedOutletId(targetOutlet);
-        } else if (typed.picks.lowest) {
-          setSelectedOutletId(typed.picks.lowest.outletId);
-        } else {
-          setSelectedOutletId(typed.results[0]?.outletId ?? null);
-        }
-      } catch (err) {
-        setCompareError(err instanceof Error ? err.message : 'Unable to compare dishes.');
-      } finally {
-        setLoadingCompare(false);
-      }
-    },
-    [basket, dietary, isBasketMode, maxBudget, query, saverMode, saverPassActive, selectedFlavor, selectedGateId],
-  );
-
-  // Refresh comparison automatically when preferences change while in Compare view
-  useEffect(() => {
-    if (activeTab === 'compare') {
-      runCompare();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, selectedGateId, saverPassActive, saverMode, selectedFlavor, dietary, maxBudget, isBasketMode]);
-
-  // Refresh live basket comparison whenever basket or gate/pass changes
-  useEffect(() => {
-    if (basket.length === 0) {
-      setBasketCompareData(null);
-      return;
-    }
-    fetch('/api/compare', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        basket,
-        gateId: selectedGateId,
-        saverPassActive,
-        saverMode,
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.results) setBasketCompareData(data as CompareResponse);
-      })
-      .catch(() => {});
-  }, [basket, selectedGateId, saverPassActive, saverMode]);
-
-  const handleStartDishSearch = (nextQuery: string, nextFlavor: FlavorId = 'all') => {
-    setIsBasketMode(false);
-    setQuery(nextQuery);
-    setSelectedFlavor(nextFlavor);
-    setMaxBudget(null);
-    setActiveTab('compare');
-  };
-
-  const handleApplyParsedFilter = (filter: ParsedCravingFilter) => {
-    setIsBasketMode(false);
-    setQuery(filter.query);
-    setSelectedFlavor(filter.flavor);
-    setDietary(filter.dietary);
-    setMaxBudget(filter.maxBudget);
-    setSaverMode(filter.saverMode);
-    setActiveTab('compare');
-    showToast(`Applied AI filter: ${filter.summary}`);
-  };
-
-  const handleCompareUsualOrder = (template: UsualOrderTemplate) => {
-    setBasket(template.items);
-    setIsBasketMode(true);
-    setActiveTab('compare');
-    showToast(`Comparing ${template.title} across nearby kitchens`);
-    runCompare({ basket: template.items, useBasket: true });
-  };
-
-  const handleApplyOptimiser = async (
-    outletId: string,
-    addItem: {
-      itemKey: string;
-      menuItemId: string;
-      name: string;
-      price: number;
-      isVeg: boolean;
-      imageKey: string;
-    },
-  ) => {
-    if (!compareData) return;
-    const option = compareData.results.find((r) => r.outletId === outletId);
-    if (!option) return;
-
-    const updatedItems = [
-      ...option.matchedItems.map((m) => ({
-        menuItemId: m.menuItemId,
-        itemKey: m.itemKey,
-        quantity: m.quantity,
-      })),
-      { menuItemId: addItem.menuItemId, itemKey: addItem.itemKey, quantity: 1 },
-    ];
-
-    try {
-      const res = await fetch('/api/quote', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          outletId,
-          items: updatedItems,
-          gateId: selectedGateId,
-          saverPassActive,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not update quote.');
-
-      setCompareData((prev) => {
-        if (!prev) return prev;
-        const nextResults = prev.results.map((r) =>
-          r.outletId === outletId
-            ? {
-                ...r,
-                matchedItems: data.matchedItems,
-                breakdown: data.breakdown,
-                availableAddOns: data.availableAddOns,
-              }
-            : r,
-        );
-        return { ...prev, results: nextResults };
-      });
-      showToast(`Added ${addItem.name} · Updated total ₹${data.breakdown.finalPayable}`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to apply optimiser.');
-    }
-  };
-
-  const handleAddOutletSide = async (outletId: string, side: MenuItem) => {
-    await handleApplyOptimiser(outletId, {
-      itemKey: side.itemKey,
-      menuItemId: side.id,
-      name: side.name,
-      price: side.basePrice,
-      isVeg: side.isVeg,
-      imageKey: side.imageKey,
-    });
-  };
-
-  const handleLockPrice = async (option: ComparisonOption) => {
-    setIsLocking(true);
-    try {
-      const res = await fetch('/api/price-lock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          outletId: option.outletId,
-          items: option.matchedItems.map((m) => ({
-            menuItemId: m.menuItemId,
-            itemKey: m.itemKey,
-            quantity: m.quantity,
-          })),
-          gateId: selectedGateId,
-          saverPassActive,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not lock price.');
-      setPriceLockPayload(data as PriceLockPayload);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to lock price right now.');
-    } finally {
-      setIsLocking(false);
-    }
-  };
-
-  const handleConfirmOrder = (payload: PriceLockPayload) => {
-    const newRecord: SavedOrderRecord = {
-      id: payload.lockId,
-      outletName: payload.outletName,
-      summary: payload.matchedItems.map((i) => `${i.quantity}x ${i.name}`).join(' + '),
-      paidAmount: payload.breakdown.finalPayable,
-      savedAmount: payload.breakdown.totalSavings,
-      gateName: payload.gate.name,
-      orderedAt: 'Just now',
-    };
-    setRecentOrders((prev) => [newRecord, ...prev]);
-    setBudget((prev) => ({
-      ...prev,
-      monthlySpent: prev.monthlySpent + payload.breakdown.finalPayable,
-      totalSaved: prev.totalSaved + payload.breakdown.totalSavings,
-      ordersCount: prev.ordersCount + 1,
-    }));
-  };
-
-  const handleAddToBasket = (item: BasketEntry) => {
-    setBasket((prev) => {
-      const existing = prev.find((i) => i.itemKey === item.itemKey);
-      if (existing) {
-        return prev.map((i) =>
-          i.itemKey === item.itemKey ? { ...i, quantity: i.quantity + item.quantity } : i,
-        );
-      }
-      return [...prev, item];
-    });
-    showToast(`Added ${item.name} to basket`);
-  };
-
-  const handleUpdateQty = (itemKey: string, delta: number) => {
-    setBasket((prev) =>
-      prev
-        .map((i) => (i.itemKey === itemKey ? { ...i, quantity: i.quantity + delta } : i))
-        .filter((i) => i.quantity > 0),
-    );
-  };
-
-  const handleRemoveItem = (itemKey: string) => {
-    setBasket((prev) => prev.filter((i) => i.itemKey !== itemKey));
-  };
-
-  const handleConciergeCompare = (items: BasketEntry[], outletId: string) => {
-    setBasket(items);
-    setIsBasketMode(true);
-    setActiveTab('compare');
-    runCompare({ basket: items, useBasket: true, preferredOutletId: outletId });
-  };
-
-  const selectedGateName =
-    gates.find((g) => g.id === selectedGateId)?.name ?? 'Hostel 4, Main Gate';
-  const basketCount = basket.reduce((s, i) => s + i.quantity, 0);
-
+function Brand() {
   return (
-    <div className="min-h-screen bg-white text-[#02060C] flex flex-col">
-      <Header
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        basketCount={basketCount}
-        onPrimaryAction={() => {
-          if (basketCount > 0) {
-            setIsBasketMode(true);
-            setActiveTab('compare');
-            runCompare({ basket, useBasket: true });
-          } else if (usualOrders[0]) {
-            handleCompareUsualOrder(usualOrders[0]);
-          } else {
-            setActiveTab('compare');
-          }
-        }}
-      />
+    <button onClick={() => go('/')} className="flex items-center gap-2" aria-label="MealCompare home">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-swiggy text-[15px] font-black text-white">MC</span>
+      <span className="hidden flex-col leading-none sm:flex">
+        <span className="text-[16px] font-extrabold tracking-tight text-ink">MealCompare</span>
+        <span className="mt-0.5 text-[11px] font-semibold text-swiggy">in Swiggy Food</span>
+      </span>
+    </button>
+  );
+}
 
-      {gates.length > 0 && (
-        <CampusToolbar
-          gates={gates}
-          selectedGateId={selectedGateId}
-          onChangeGate={(id) => {
-            setSelectedGateId(id);
-            showToast('Updated delivery gate · Recalculating totals');
-          }}
-          saverPassActive={saverPassActive}
-          onToggleSaverPass={() => setSaverPassActive((v) => !v)}
-          saverMode={saverMode}
-          onChangeSaverMode={setSaverMode}
-        />
-      )}
+function AddressButton() {
+  const { status, setAddress } = useSession();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!status?.signedIn) return null;
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="flex min-w-0 items-center gap-1.5 text-left" aria-label="Change delivery address">
+        <MapPin size={20} className="shrink-0 fill-swiggy/15 text-swiggy" />
+        <span className="min-w-0">
+          <span className="flex items-center gap-0.5 text-[15px] font-extrabold text-ink">
+            <span className="truncate">{status.address?.label || 'Choose address'}</span><ChevronDown size={16} className="shrink-0" />
+          </span>
+          <span className="block truncate text-xs text-mute">{status.address?.area}</span>
+        </span>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Deliver to">
+        <p className="mb-3 text-sm text-mute">Your saved Swiggy addresses. Prices, ETAs and offers change with the address.</p>
+        <ul className="divide-y divide-line">
+          {status.addresses.map((a) => (
+            <li key={a.id}>
+              <button disabled={!!busy} onClick={async () => { setBusy(a.id); await setAddress(a.id); setBusy(null); setOpen(false); }}
+                className="flex w-full items-center gap-3 py-3.5 text-left">
+                <MapPin size={18} className={a.id === status.address?.id ? 'text-swiggy' : 'text-mute'} />
+                <span className="flex-1"><span className="block font-bold text-ink">{a.label}</span><span className="text-sm text-mute">{a.area}</span></span>
+                {busy === a.id ? <Spinner /> : a.id === status.address?.id ? <span className="text-xs font-bold text-swiggy">SELECTED</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </>
+  );
+}
 
-      <main className="flex-1">
-        {activeTab === 'discover' && (
-          <DiscoverView
-            flavors={flavors}
-            usualOrders={usualOrders}
-            onStartDishSearch={handleStartDishSearch}
-            onCompareUsualOrder={handleCompareUsualOrder}
-            onApplyParsedFilter={handleApplyParsedFilter}
-            onOpenConcierge={(prompt) => {
-              setConciergePrefill(prompt);
-              setActiveTab('concierge');
-            }}
-            monthlySpent={budget.monthlySpent}
-            monthlyLimit={budget.monthlyLimit}
-            totalSaved={budget.totalSaved}
-          />
-        )}
-
-        {activeTab === 'compare' && (
-          <CompareView
-            query={query}
-            onChangeQuery={setQuery}
-            onSubmitSearch={() => runCompare({ query, useBasket: false })}
-            selectedFlavor={selectedFlavor}
-            flavors={flavors}
-            onSelectFlavor={(fl) => {
-              setSelectedFlavor(fl);
-              setIsBasketMode(false);
-            }}
-            dietary={dietary}
-            onSelectDietary={setDietary}
-            maxBudget={maxBudget}
-            onChangeMaxBudget={setMaxBudget}
-            compareData={compareData}
-            loading={loadingCompare}
-            error={compareError}
-            activeSort={activeSort}
-            onSelectSort={setActiveSort}
-            selectedOutletId={selectedOutletId}
-            onSelectOutlet={setSelectedOutletId}
-            onApplyOptimiser={handleApplyOptimiser}
-            onAddOutletSide={handleAddOutletSide}
-            onLockPrice={handleLockPrice}
-            isLocking={isLocking}
-            isBasketMode={isBasketMode}
-            onClearBasketMode={() => {
-              setIsBasketMode(false);
-              setQuery('burger meal');
-            }}
-          />
-        )}
-
-        {activeTab === 'basket' && (
-          <BasketView
-            basket={basket}
-            addOns={addOns}
-            onAddToBasket={handleAddToBasket}
-            onUpdateQty={handleUpdateQty}
-            onRemoveItem={handleRemoveItem}
-            onClearBasket={() => setBasket([])}
-            basketCompare={basketCompareData}
-            onLockPrice={handleLockPrice}
-            onJumpToCompareBasket={() => {
-              setIsBasketMode(true);
-              setActiveTab('compare');
-              runCompare({ basket, useBasket: true });
-            }}
-            isLocking={isLocking}
-          />
-        )}
-
-        {activeTab === 'concierge' && (
-          <ConciergeView
-            gateId={selectedGateId}
-            gateName={selectedGateName}
-            saverPassActive={saverPassActive}
-            monthlySpent={budget.monthlySpent}
-            monthlyLimit={budget.monthlyLimit}
-            totalSaved={budget.totalSaved}
-            recentOrders={recentOrders}
-            prefillPrompt={conciergePrefill}
-            onClearPrefill={() => setConciergePrefill(undefined)}
-            onCompareRecommendation={handleConciergeCompare}
-          />
-        )}
-
-        {activeTab === 'case' && (
-          <BusinessCaseView
-            onTryCompare={() => {
-              setIsBasketMode(false);
-              setQuery('burger meal');
-              setActiveTab('compare');
-            }}
-          />
-        )}
-      </main>
-
-      <footer className="mt-14 border-t border-[#E9E9EB] bg-[#F2F3F5]">
-        <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-3 px-4 py-6 text-xs text-[#686B78] sm:px-6 lg:px-8">
-          <p className="font-semibold text-[#3D4152]">
-            MealCompare · Proposed discovery &amp; price-comparison feature concept for Swiggy Food
-          </p>
-          <p>
-            Prototype catalog adapter for demonstration · Live ordering integrates via Swiggy Food
-          </p>
+function Shell({ children, path }: { children: ReactNode; path: string }) {
+  const { status } = useSession();
+  const active = (p: string) => (p === '/' ? ['/', '/search', '/compare', '/similar', '/meal'].includes(path) : path === p || path.startsWith(p + '/'));
+  return (
+    <div className="min-h-screen bg-white">
+      <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 md:px-6">
+          <Brand />
+          <div className="min-w-0 flex-1 md:ml-4 md:flex-none md:max-w-xs"><AddressButton /></div>
+          <nav className="ml-auto hidden items-center gap-1 lg:flex" aria-label="Main">
+            {[...NAV, ...DESKTOP_EXTRA].map((n) => (
+              <button key={n.path} onClick={() => go(n.path)} className={`flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[14px] font-bold ${active(n.path) ? 'text-swiggy' : 'text-ink-2 hover:text-swiggy'}`}>
+                <n.icon size={18} />{n.label}
+              </button>
+            ))}
+          </nav>
+          {status?.signedIn && <div className={path === '/cart' ? 'hidden lg:block' : ''}><CartIconButton /></div>}
+          {status?.signedIn && <button onClick={() => go('/assistant')} className="flex h-10 w-10 items-center justify-center rounded-full bg-swiggy-soft text-swiggy lg:hidden" aria-label="Ask MealCompare AI"><MessageCircle size={20} /></button>}
         </div>
-      </footer>
-
-      <PriceLockModal
-        payload={priceLockPayload}
-        onClose={() => setPriceLockPayload(null)}
-        onConfirmOrder={handleConfirmOrder}
-      />
-
-      {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#02060C] px-4 py-2.5 text-sm font-semibold text-white shadow-xl animate-soft-enter whitespace-nowrap">
-          {toast}
-        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-4 pb-44 pt-4 md:px-6 lg:pb-12"><Suspense fallback={<ScreenFallback />}>{children}</Suspense></main>
+      {status?.signedIn && <CartBar hidden={path === '/cart'} />}
+      {status?.signedIn && <CartDialogs />}
+      {status?.signedIn && (
+        <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white lg:hidden" aria-label="Main">
+          <div className="mx-auto grid max-w-lg grid-cols-5">
+            {NAV.map((n) => (
+              <button key={n.path} onClick={() => go(n.path)} className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-bold ${active(n.path) ? 'text-swiggy' : 'text-mute'}`} aria-current={active(n.path) ? 'page' : undefined}>
+                <n.icon size={22} strokeWidth={active(n.path) ? 2.4 : 2} />{n.label}
+              </button>
+            ))}
+          </div>
+        </nav>
       )}
     </div>
   );
+}
+
+function Router() {
+  const { status, loading, error, refresh } = useSession();
+  const route = useRoute();
+  const [banner, setBanner] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const err = q.get('authError');
+    if (err) setBanner(err);
+    if (err || q.get('signedIn')) window.history.replaceState(null, '', '/' + window.location.hash);
+  }, []);
+  if (loading && !status) return <div className="flex min-h-screen items-center justify-center text-swiggy"><Spinner size={28} /></div>;
+  const p = route.path;
+  if (p === '/insights') return <Shell path={p}><Insights /></Shell>;
+  if (p === '/partner') return <Shell path={p}><Partner /></Shell>;
+  // Session check failed (e.g. Swiggy rate limit): say so instead of pretending the user is signed out.
+  if (!status && error) return <Shell path={p}><div className="mx-auto max-w-md py-16"><ErrorNote onRetry={() => void refresh()}>{error}</ErrorNote></div></Shell>;
+  if (!status?.signedIn) return <Shell path={p}><SignIn error={banner || status?.warning || null} /></Shell>;
+  const screens: Record<string, ReactNode> = {
+    '/': <Home />,
+    '/search': <Search params={route.params} />,
+    '/compare': <Compare params={route.params} />,
+    '/usual': <Usual />,
+    '/reorder': <Reorder />,
+    '/group': <Group params={route.params} />,
+    '/me': <Me />,
+    '/assistant': <Assistant />,
+    '/cart': <Cart />,
+    '/similar': <Similar params={route.params} />,
+    '/meal': <BudgetMeal params={route.params} />,
+    '/saved': <Saved />,
+  };
+  return <Shell path={p}>{screens[p] ?? <Home />}</Shell>;
+}
+
+export default function App() {
+  return <SessionProvider><CartProvider><FavouritesProvider><Router /></FavouritesProvider></CartProvider></SessionProvider>;
 }

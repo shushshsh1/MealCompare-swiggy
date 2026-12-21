@@ -1,0 +1,819 @@
+[
+ {
+  "name": "get_addresses",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "number",
+     "default": 1
+    },
+    "pageSize": {
+     "type": "number",
+     "default": 10
+    },
+    "explicitAddressId": {
+     "type": "string"
+    },
+    "selectedAddressId": {
+     "type": "string"
+    },
+    "latitude": {
+     "type": "number"
+    },
+    "longitude": {
+     "type": "number"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "Get Delivery Addresses",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "create_address",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "fullAddress": {
+     "type": "string"
+    },
+    "addressLine": {
+     "type": "string"
+    },
+    "addressLine2": {
+     "type": "string"
+    },
+    "locality": {
+     "type": "string"
+    },
+    "city": {
+     "type": "string"
+    },
+    "postalCode": {
+     "type": "string"
+    },
+    "latitude": {
+     "type": "number"
+    },
+    "longitude": {
+     "type": "number"
+    },
+    "addressCategory": {
+     "type": "string",
+     "enum": [
+      "HOME",
+      "WORK",
+      "OFFICE",
+      "FRIENDS_AND_FAMILY",
+      "OTHER"
+     ]
+    },
+    "addressTag": {
+     "type": "string"
+    },
+    "userName": {
+     "type": "string"
+    },
+    "userPhone": {
+     "type": "string"
+    },
+    "receiverName": {
+     "type": "string"
+    },
+    "receiverPhone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "fullAddress",
+    "addressLine",
+    "addressLine2",
+    "city",
+    "postalCode",
+    "addressCategory",
+    "userName",
+    "userPhone"
+   ]
+  },
+  "annotations": {
+   "title": "Create Delivery Address",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "delete_address",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Delete Delivery Address",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "search_restaurants",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "latitude": {
+     "type": "number",
+     "minimum": -90,
+     "maximum": 90
+    },
+    "longitude": {
+     "type": "number",
+     "minimum": -180,
+     "maximum": 180
+    },
+    "query": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    },
+    "offset": {
+     "type": "number",
+     "default": 0,
+     "minimum": 0,
+     "maximum": 10000
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "anyOf": [
+    {
+     "required": [
+      "addressId"
+     ]
+    },
+    {
+     "required": [
+      "latitude",
+      "longitude"
+     ]
+    }
+   ]
+  },
+  "annotations": {
+   "title": "Search Restaurants",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "search_menu",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64,
+     "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "latitude": {
+     "type": "number",
+     "minimum": -90,
+     "maximum": 90
+    },
+    "longitude": {
+     "type": "number",
+     "minimum": -180,
+     "maximum": 180
+    },
+    "query": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    },
+    "restaurantIdOfAddedItem": {
+     "type": "string"
+    },
+    "vegFilter": {
+     "type": "number",
+     "enum": [
+      0,
+      1
+     ]
+    },
+    "offset": {
+     "type": "number",
+     "default": 0,
+     "minimum": 0,
+     "maximum": 10000
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "anyOf": [
+    {
+     "required": [
+      "addressId"
+     ]
+    },
+    {
+     "required": [
+      "latitude",
+      "longitude"
+     ]
+    }
+   ]
+  },
+  "annotations": {
+   "title": "Search Menu",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_restaurant_menu",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string"
+    },
+    "restaurantId": {
+     "type": "string"
+    },
+    "page": {
+     "type": "number",
+     "default": 1,
+     "minimum": 1
+    },
+    "pageSize": {
+     "type": "number",
+     "default": 5,
+     "minimum": 1,
+     "maximum": 8
+    }
+   },
+   "required": [
+    "restaurantId",
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Get Restaurant Menu",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_food_cart",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string"
+    },
+    "restaurantName": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Get Food Cart",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "update_food_cart",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "restaurantId": {
+     "type": "string"
+    },
+    "cartItems": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "menu_item_id": {
+        "type": "string"
+       },
+       "quantity": {
+        "type": "number"
+       },
+       "variants": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "variation_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "variationId": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "group_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "groupId": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "name": {
+           "type": "string"
+          },
+          "price": {
+           "type": [
+            "string",
+            "number"
+           ]
+          }
+         },
+         "required": []
+        }
+       },
+       "variantsV2": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "group_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "variation_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          }
+         },
+         "required": [
+          "group_id",
+          "variation_id"
+         ]
+        }
+       },
+       "addons": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "choice_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "group_id": {
+           "type": [
+            "string",
+            "number"
+           ]
+          },
+          "name": {
+           "type": "string"
+          },
+          "price": {
+           "type": [
+            "string",
+            "number"
+           ]
+          }
+         },
+         "required": []
+        }
+       }
+      },
+      "required": [
+       "menu_item_id",
+       "quantity"
+      ]
+     }
+    },
+    "addressId": {
+     "type": "string"
+    },
+    "latitude": {
+     "type": "number",
+     "minimum": -90,
+     "maximum": 90
+    },
+    "longitude": {
+     "type": "number",
+     "minimum": -180,
+     "maximum": 180
+    },
+    "restaurantName": {
+     "type": "string"
+    },
+    "cutleryOptIn": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "restaurantId",
+    "cartItems"
+   ],
+   "anyOf": [
+    {
+     "required": [
+      "addressId"
+     ]
+    },
+    {
+     "required": [
+      "latitude",
+      "longitude"
+     ]
+    }
+   ]
+  },
+  "annotations": {
+   "title": "Update Food Cart",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "flush_food_cart",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": []
+  },
+  "annotations": {
+   "title": "Clear Food Cart",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "place_food_order",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string"
+    },
+    "paymentMethod": {
+     "type": "string"
+    },
+    "intentApp": {
+     "type": "string"
+    },
+    "generateUPIQR": {
+     "type": "boolean"
+    },
+    "noteToRestaurant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Place Food Order",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "fetch_food_coupons",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "restaurantId": {
+     "type": "string"
+    },
+    "addressId": {
+     "type": "string"
+    },
+    "couponCode": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "restaurantId",
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Fetch Food Coupons",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "apply_food_coupon",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "couponCode": {
+     "type": "string"
+    },
+    "addressId": {
+     "type": "string"
+    },
+    "cartId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "couponCode",
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Apply Food Coupon",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_food_orders",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "addressId": {
+     "type": "string"
+    },
+    "activeOnly": {
+     "type": "boolean",
+     "default": false
+    },
+    "orderCount": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "addressId"
+   ]
+  },
+  "annotations": {
+   "title": "Get Food Orders",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_food_order_details",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "orderId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "orderId"
+   ]
+  },
+  "annotations": {
+   "title": "Get Food Order Details",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "track_food_order",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "orderId": {
+     "type": "string"
+    }
+   },
+   "required": []
+  },
+  "annotations": {
+   "title": "Track Food Order",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_food_delivery_status",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "orderId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "orderId"
+   ]
+  },
+  "annotations": {
+   "title": "Get Food Delivery Status",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "report_error",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "tool": {
+     "type": "string"
+    },
+    "domain": {
+     "type": "string"
+    },
+    "errorMessage": {
+     "type": "string"
+    },
+    "flowDescription": {
+     "type": "string"
+    },
+    "toolContext": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "userNotes": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tool",
+    "errorMessage"
+   ]
+  },
+  "annotations": {
+   "title": "Report Error",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "get_payment_options",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "cartAmount": {
+     "type": "number"
+    },
+    "addressId": {
+     "type": "string"
+    }
+   }
+  },
+  "annotations": {
+   "title": "Get Payment Options",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "check_payment_status",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "paasId": {
+     "type": "string"
+    },
+    "orderId": {
+     "type": "string"
+    },
+    "addressId": {
+     "type": "string"
+    },
+    "cartId": {
+     "type": "string"
+    },
+    "lat": {
+     "type": "number"
+    },
+    "lng": {
+     "type": "number"
+    },
+    "finalize": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "paasId"
+   ]
+  },
+  "annotations": {
+   "title": "Check Payment Status",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "confirm_order",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "orderId": {
+     "type": "string"
+    },
+    "transactionId": {
+     "type": "string"
+    },
+    "paasId": {
+     "type": "string"
+    },
+    "addressId": {
+     "type": "string"
+    },
+    "cartId": {
+     "type": "string"
+    },
+    "lat": {
+     "type": "number"
+    },
+    "lng": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "orderId"
+   ]
+  },
+  "annotations": {
+   "title": "Confirm Order",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": true,
+   "openWorldHint": false
+  }
+ }
+]

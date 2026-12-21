@@ -1,8 +1,14 @@
 node_modules/
-build/
 dist/
+server.js
+data/
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+.swiggy-token.json
 coverage/
+build/
 .DS_Store
 *.log
-.env*
-!.env.example
